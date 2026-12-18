@@ -21,6 +21,9 @@ playmodedb = mongodb.playmode
 playtypedb = mongodb.playtypedb
 skipdb = mongodb.skipmode
 autoplaydb = mongodb.autoplay
+thumbondb = mongodb.thumbon
+cleanoffdb = mongodb.cleanoff
+cmddeloffdb = mongodb.cmddeloff
 sudoersdb = mongodb.sudoers
 usersdb = mongodb.tgusersdb
 
@@ -39,6 +42,9 @@ playmode = {}
 playtype = {}
 skipmode = {}
 autoplay = {}
+thumbon = {}
+cleanoff = {}
+cmddeloff = {}
 
 
 async def get_assistant_number(chat_id: int) -> str:
@@ -204,6 +210,84 @@ async def autoplay_off(chat_id: int):
     user = await autoplaydb.find_one({"chat_id": chat_id})
     if user:
         await autoplaydb.delete_one({"chat_id": chat_id})
+
+
+async def is_thumb_enabled(chat_id: int) -> bool:
+    cached = thumbon.get(chat_id)
+    if cached is not None:
+        return cached
+    try:
+        doc = await thumbondb.find_one({"chat_id": chat_id})
+    except Exception:
+        return False
+    thumbon[chat_id] = bool(doc)
+    return bool(doc)
+
+
+async def thumb_on(chat_id: int):
+    await thumbondb.update_one(
+        {"chat_id": chat_id}, {"$set": {"chat_id": chat_id}}, upsert=True
+    )
+    thumbon[chat_id] = True
+
+
+async def thumb_off(chat_id: int):
+    await thumbondb.delete_one({"chat_id": chat_id})
+    thumbon[chat_id] = False
+
+
+async def set_thumb(chat_id: int, enabled: bool):
+    if enabled:
+        await thumb_on(chat_id)
+    else:
+        await thumb_off(chat_id)
+
+
+async def _default_on_enabled(collection, cache, chat_id: int) -> bool:
+    cached = cache.get(chat_id)
+    if cached is not None:
+        return not cached
+    try:
+        doc = await collection.find_one({"chat_id": chat_id})
+    except Exception:
+        return True
+    cache[chat_id] = bool(doc)
+    return not doc
+
+
+async def _default_on_set(collection, cache, chat_id: int, enabled: bool):
+    if enabled:
+        await collection.delete_one({"chat_id": chat_id})
+        cache[chat_id] = False
+    else:
+        await collection.update_one(
+            {"chat_id": chat_id}, {"$set": {"chat_id": chat_id}}, upsert=True
+        )
+        cache[chat_id] = True
+
+
+async def is_clean_mode(chat_id: int) -> bool:
+    return await _default_on_enabled(cleanoffdb, cleanoff, chat_id)
+
+
+async def set_clean_mode(chat_id: int, enabled: bool):
+    await _default_on_set(cleanoffdb, cleanoff, chat_id, enabled)
+
+
+async def is_cmddelete(chat_id: int) -> bool:
+    return await _default_on_enabled(cmddeloffdb, cmddeloff, chat_id)
+
+
+async def set_cmddelete(chat_id: int, enabled: bool):
+    await _default_on_set(cmddeloffdb, cmddeloff, chat_id, enabled)
+
+
+async def chat_toggles(chat_id: int):
+    return (
+        await is_thumb_enabled(chat_id),
+        await is_clean_mode(chat_id),
+        await is_cmddelete(chat_id),
+    )
 
 
 async def get_upvote_count(chat_id: int) -> int:
