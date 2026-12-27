@@ -43,7 +43,7 @@ SUPPORT_CHANNEL = getenv(
 
 SUPPORT_CHAT = getenv(
     "SUPPORT_CHAT",
-    "https://t.me/+FvMi1igOXv1iMDI1"
+    "https://t.me/+MY_tbn0i_wM5MGJl"
 )
 
 AUTO_LEAVING_ASSISTANT = getenv(
